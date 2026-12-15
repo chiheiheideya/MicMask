@@ -115,7 +115,7 @@
             android:exported="false"
             android:process=":crash"
             android:excludeFromRecents="true"
-            android:taskAffinity="com.taocrypt.micmask.crash"
+            android:taskAffinity="com.taocrypt.micmask.ll.crash"
             android:theme="@style/Theme.MicMask.Crash" />
         <!-- Tailscale 插件宿主：插件 .so 只加载进 :ts 进程，崩溃不影响 App -->
         <service
