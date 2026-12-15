@@ -327,7 +327,7 @@ class InjectorService : Binder {
                             if (!inApp) {
                                 guardAppUid = callerUid
                                 // 本进程看不到 App 的 /proc（如 su 2000 降权后没有 readproc 组、hidepid=2）：不按进程存在判断，只靠令牌死亡与心跳
-                                val visible = InjectorGuard.appAlive(pid, ctx?.packageName ?: "com.taocrypt.micmask")
+                                val visible = InjectorGuard.appAlive(pid, ctx?.packageName ?: "com.taocrypt.micmask.ll")
                                 if (!visible) slog('W', "看门狗：看不到 App 进程 /proc/$pid（权限或 hidepid），改为只靠令牌死亡与心跳判断")
                                 guardAppPid = if (visible) pid else 0
                                 lastBeatMs = android.os.SystemClock.elapsedRealtime()
@@ -1613,7 +1613,7 @@ class InjectorService : Binder {
      * 系统权限模式（服务在 App 进程里）不调用。
      */
     private fun guardStart(pkg0: String?) {
-        val pkg = pkg0 ?: "com.taocrypt.micmask"
+        val pkg = pkg0 ?: "com.taocrypt.micmask.ll"
         slog('I', "注入进程启动：pid=${Process.myPid()} uid=${Process.myUid()}")
         // callfail 诊断：登记本进程（正常自清理退出时删）、stdout/stderr 落文件、Java 未捕获异常落文件
         checkModelDir("注入进程启动")
@@ -2147,7 +2147,7 @@ class InjectorService : Binder {
         engine?.indexRate = tuneIdx; engine?.protect = tuneProtect; engine?.adpfTight = tuneAdpf
         engine?.backlogMode = tuneBacklog; engine?.npuGreyNeon = tuneNpuGrey
         // 声码器只看低 2 位（4 = HuBERT NPU、8 = 音高 FCPE、16 = NEON 合并计算）
-        slog('I', "高级参数：档位=${listOf("自动", "标准", "省电", "高级0.25s").getOrElse(tuneTier) { "?" }} 静音门限=${tuneGate}dB 线程=$tuneFeat/$tuneSyn 绑大核=$tunePin 检索=$tuneIdx 无声段保护=${if (tuneProtect >= 0.5f) "关" else "%.2f".format(tuneProtect)} 声码器=${listOf("自动", "ORT", "NEON fp16", "NPU").getOrElse(tuneVoc and 3) { "?" }}${if (tuneVoc and 4 != 0) " HuBERT=NPU" else ""} 音高=${if (tuneVoc and LiveRvc.FCPE_FLAG != 0) "FCPE" else "RMVPE"} 请求合并计算=${(tuneVoc and LiveRvc.FUSED_NEON_FLAG) != 0} ADPF目标=${com.taocrypt.micmask.RvcAdpf.label(tuneAdpf)} 调度方式=${com.taocrypt.micmask.RvcSched.label(tuneSchedMode)}→${com.taocrypt.micmask.RvcSched.pathLabel(schedPr3)} 积压处理=${com.taocrypt.micmask.RvcBacklog.label(tuneBacklog)} NPU退NEON=$tuneNpuGrey")
+        slog('I', "高级参数：档位=${listOf("自动", "标准", "省电", "极速0.2s").getOrElse(tuneTier) { "?" }} 静音门限=${tuneGate}dB 线程=$tuneFeat/$tuneSyn 绑大核=$tunePin 检索=$tuneIdx 无声段保护=${if (tuneProtect >= 0.5f) "关" else "%.2f".format(tuneProtect)} 声码器=${listOf("自动", "ORT", "NEON fp16", "NPU").getOrElse(tuneVoc and 3) { "?" }}${if (tuneVoc and 4 != 0) " HuBERT=NPU" else ""} 音高=${if (tuneVoc and LiveRvc.FCPE_FLAG != 0) "FCPE" else "RMVPE"} 请求合并计算=${(tuneVoc and LiveRvc.FUSED_NEON_FLAG) != 0} ADPF目标=${com.taocrypt.micmask.RvcAdpf.label(tuneAdpf)} 调度方式=${com.taocrypt.micmask.RvcSched.label(tuneSchedMode)}→${com.taocrypt.micmask.RvcSched.pathLabel(schedPr3)} 积压处理=${com.taocrypt.micmask.RvcBacklog.label(tuneBacklog)} NPU退NEON=$tuneNpuGrey")
         val measured = profileKey != null || safeKey != null
         val e = engine
         // 音高算法（alpha.27）不属于测速配置：任何时候都直接交给引擎热切换，不触发重建
@@ -2264,7 +2264,7 @@ class InjectorService : Binder {
     @Synchronized private fun ensureEngine(): LiveRvc =
         engine ?: newEngine { n -> models[n]?.also { synchronized(loadedNames) { loadedNames += n } } }.also {
             it.pickCache = File(MODEL_DIR, "pick.txt")
-            it.onConfig = { blockMs -> tierPrimeMs = blockMs + 80; livePrimeMs = tierPrimeMs
+            it.onConfig = { blockMs -> tierPrimeMs = blockMs + 40; livePrimeMs = tierPrimeMs
                 slog('I', if (it.mv2Active) "MeanVC2 开播预缓冲 → ${livePrimeMs}ms（会话开始与断流后攒够这么多才出声；下限不随无断流下调）" else "预缓冲跟随档位 → ${livePrimeMs}ms") }
             engine = it
         }
@@ -4412,7 +4412,7 @@ class InjectorService : Binder {
                     // after-211：预缓冲自适应（天玑 0.5 s 档 outBuf 长期 500–1050 ms、整段断流 3 次，预缓冲 580 ms 偏保守）
                     if (!bufferedAi && !linkRx && liveRvcHere && tierPrimeMs > 0 && (primed || under)) {
                         // MeanVC2：下限就是开播量（300 ms，P1 断流修复），断流时最多再加 120 ms；平稳段延迟由静音段「输出缓冲收回」压谷底，不靠收预缓冲
-                        val floor = if (mv2Here) tierPrimeMs else maxOf(220, (tierPrimeMs - 80) * 6 / 10)
+                        val floor = if (mv2Here) tierPrimeMs else maxOf(110, (tierPrimeMs - 80) * 4 / 10)
                         if (primeAdaptNs == 0L) primeAdaptNs = nowRd
                         if (under && System.nanoTime() - lastRecRebuildNs >= 1_500_000_000L) {
                             val nv = minOf(if (mv2Here) tierPrimeMs + 120 else tierPrimeMs, livePrimeMs + 120)
