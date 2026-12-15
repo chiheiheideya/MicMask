@@ -16,7 +16,7 @@ import android.os.Looper
 object ShellMain {
     @JvmStatic
     fun main(args: Array<String>) {
-        val pkg = args.getOrNull(0) ?: "com.taocrypt.micmask"
+        val pkg = args.getOrNull(0) ?: "com.taocrypt.micmask.ll"
         println("ShellMain start uid=${android.os.Process.myUid()} pid=${android.os.Process.myPid()} pkg=$pkg")
         // exitstuck：崩溃 / App 死亡都先让服务注销注入、还原，再 SIGKILL（不用 System.exit：atexit / 静态析构可能卡在 ORT 线程池里，进程半死、注入还在）
         Thread.setDefaultUncaughtExceptionHandler { _, e -> println("ShellMain 崩溃: $e"); e.printStackTrace(); System.out.flush(); exitVia(svcRef, "注入进程崩溃：$e") }
