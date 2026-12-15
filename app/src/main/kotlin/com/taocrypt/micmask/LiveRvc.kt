@@ -101,7 +101,7 @@ class LiveRvc(private val open0: (String) -> Any?) {
         }
         if (tierNote.isNotEmpty()) L.w("live $tierNote")
     }
-    /** 高级 0.25s：仍用标准档合成器，每步只前进 25 帧，丢掉输出最前面 CUT 帧（输出与窗口末端对齐，丢的是最旧的部分） */
+    /** 极速 0.2s：仍用标准档合成器，每步只前进 20 帧，丢掉输出最前面 CUT 帧（输出与窗口末端对齐，丢的是最旧的部分） */
     @Volatile var CUT = 0; private set
     /** 每块实际用到的输出帧数 = 块长 + 交叉淡化 */
     val OUT get() = LEN - CUT
@@ -1031,10 +1031,10 @@ class LiveRvc(private val open0: (String) -> Any?) {
             runCatching { featMs = tryMtkRmvpe(featMs) }.onFailure { L.e("live NPU 音高失败，留在 CPU", it) }
         LEN = if (sameSession && fixed == null) pick.blockMs / 10 + XF_FR
               else synExec.measure { runNetG(phFor(netG!!), pi, pf).size / UPP }
-        CUT = if (tier == 3 && LEN == 35) 5 else 0
+        CUT = if (tier == 3 && LEN == 35) 10 else 0
         updateTierNote()
         if (fixed != null && fixed.blockMs != BLOCK * 10) throw RvcBlockMismatch(BLOCK * 10)
-        if (tier == 3 && CUT == 0) L.w("live 高级 0.25s 需要标准档（0.3 s）合成器，当前块长 ${(LEN - XF_FR) * 10}ms，按原块长运行")
+        if (tier == 3 && CUT == 0) L.w("live 极速 0.2s 需要标准档（0.3 s）合成器，当前块长 ${(LEN - XF_FR) * 10}ms，按原块长运行")
         // 声码器：ORT 前半图 + 原生 NEON fp16 / 骁龙 NPU 跑 dec（失败或不划算就留在 ORT 整图）
         onLog("验证声码器 …")
         var synMs = pick.ortMs
@@ -1220,9 +1220,9 @@ class LiveRvc(private val open0: (String) -> Any?) {
         }
     }
 
-    /** 高级 0.25s 跟不上：在合成线程里把 CUT 清零，回到标准 0.3s（本次运行有效） */
+    /** 极速 0.2s 跟不上：在合成线程里把 CUT 清零，回到标准 0.3s（本次运行有效） */
     private fun upBlock(src: String) {
-        L.w("live 高级 0.25s：$src → 退回标准 0.3s")
+        L.w("live 极速档：$src → 退回标准 0.3s")
         synExec.execute {
             try {
                 if (!running) return@execute
@@ -1404,7 +1404,7 @@ class LiveRvc(private val open0: (String) -> Any?) {
         awaitingSpeechAfterQuiet = true
         startT = System.nanoTime(); synchronized(trouble) { trouble.clear() }
         // 上次运行高级 0.25s 跟不上退回了标准：重新开始时恢复
-        if ((tier == 3 || autoCut) && LEN == 35 && CUT == 0 && netG != null) { CUT = 5; L.i("live 高级 0.25s：恢复每步 ${BLOCK * 10}ms"); onConfig?.invoke(BLOCK * 10) }
+        if ((tier == 3 || autoCut) && LEN == 35 && CUT == 0 && netG != null) { CUT = if (tier == 3) 10 else 5; L.i("live 极速档：恢复每步 ${BLOCK * 10}ms"); onConfig?.invoke(BLOCK * 10) }
         history.clear(); fresh = 0; sinceSub = 0; pulledTotal = 0; dnFresh = true; tgIn.reset(); tgOut.reset(); prevTail = null; fenv.reset(); fenvLatMs = 0; synchronized(stFenv) { stFenv.clear() }; dropped = 0; gated = 0; blkSeq = 0; synchronized(this) { wWork.clear(); wFeat.clear(); wSyn.clear(); wLag.clear(); stFeat.clear(); stSyn.clear(); stLag.clear(); stPre.clear(); stDec.clear(); nBlocks = 0; nOver = 0
             stQueue.clear(); stWait.clear(); stLagIn.clear(); stCapDrops = 0; stCapMs = 0; capDrops = 0; capDroppedSamples = 0
             stSilMs = 0; silenceTrimmedSamples = 0; admitDrops = 0; wAdm.clear(); twDrop0 = 0; twGated0 = 0 }
@@ -1729,7 +1729,7 @@ class LiveRvc(private val open0: (String) -> Any?) {
                     discardStandard(); originalStandard = null; tierTrial.reset()
                     resetRuntimeSchedule()
                     val blk0 = BLOCK
-                    LEN = nl; CUT = if ((tier == 3 || autoCut) && nl == 35) 5 else 0
+                    LEN = nl; CUT = if (tier == 3 && nl == 35) 10 else if (autoCut && nl == 35) 5 else 0
                     updateTierNote()
                     bindHintPools(ortHints)
                     health.reset(); startT = System.nanoTime(); synchronized(trouble) { trouble.clear() }
