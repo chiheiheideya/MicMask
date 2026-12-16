@@ -4412,7 +4412,7 @@ class InjectorService : Binder {
                     // after-211：预缓冲自适应（天玑 0.5 s 档 outBuf 长期 500–1050 ms、整段断流 3 次，预缓冲 580 ms 偏保守）
                     if (!bufferedAi && !linkRx && liveRvcHere && tierPrimeMs > 0 && (primed || under)) {
                         // MeanVC2：下限就是开播量（300 ms，P1 断流修复），断流时最多再加 120 ms；平稳段延迟由静音段「输出缓冲收回」压谷底，不靠收预缓冲
-                        val floor = if (mv2Here) tierPrimeMs else maxOf(110, (tierPrimeMs - 80) * 4 / 10)
+                        val floor = if (mv2Here) tierPrimeMs else maxOf(170, (tierPrimeMs - 80) * 7 / 10)
                         if (primeAdaptNs == 0L) primeAdaptNs = nowRd
                         if (under && System.nanoTime() - lastRecRebuildNs >= 1_500_000_000L) {
                             val nv = minOf(if (mv2Here) tierPrimeMs + 120 else tierPrimeMs, livePrimeMs + 120)
